@@ -7,7 +7,7 @@ A US weather app for the XFCE panel, using free National Weather Service data.
 - **Popup:** click the temperature for current conditions, today's high and low, warnings, an hourly forecast (temperature, chance, and rain / sleet / freezing rain / snow) and a 7-day forecast.
 - **Notifications:** rain, sleet, freezing rain, snow or thunderstorms expected within 2 hours, and NWS watches, warnings and advisories. Each is shown once.
 - **Choose your source:** the forecast comes from the National Weather Service. The "now" temperature can come from a nearby NWS weather station, an Open-Meteo estimate for your exact spot, or the NWS forecast for your exact spot. The **Sources** tab in the forecast window compares them side by side, marks the best fit for your location with ★, and lets you pick one. Only stations within 15 miles are listed (you can change that).
-- **Settings:** ZIP code, city, state, °F or °C, thresholds, source, notification options.
+- **Settings:** ZIP code, city, state, °F or °C, thresholds, source, notification options, and text size (panel text from 6 to 48 pt, window text from 75% to 300%).
 - **Update app:** the button in Settings downloads the newest version from this GitHub repository.
 
 ### How "best fit" is chosen

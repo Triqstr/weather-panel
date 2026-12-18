@@ -32,7 +32,7 @@ import urllib.parse
 import urllib.request
 
 APP_NAME = "Weather Panel"
-VERSION = "1.1"
+VERSION = "1.2"
 UPDATE_URL = "https://raw.githubusercontent.com/Triqstr/weather-panel/main/weather_panel.py"
 SCRIPT_PATH = os.path.abspath(__file__)
 
@@ -73,6 +73,10 @@ use_feels_like = yes
 cold_color = #4FA3FF
 hot_color = #FF5A36
 normal_color =
+# Text size on the panel in points (0 = your theme's size).
+panel_font_size = 0
+# Text size in the forecast and settings windows, in percent (100 = normal).
+window_text_scale = 100
 
 [notifications]
 # Desktop notification when rain, sleet, freezing rain or snow is expected.
@@ -873,6 +877,9 @@ def panel():
         text = f"<span foreground='{html.escape(color)}'>{text}</span>"
     if state != "normal":
         text = f"<b>{text}</b>"
+    pt = cfg_float(cfg, "display", "panel_font_size", 0)
+    if pt > 0:
+        text = f"<span size='{int(pt * 1024)}'>{text}</span>"
 
     low, high = today_low_high(data)
     lines = [data["location"],
@@ -948,6 +955,31 @@ def run_gtk(mode):
         print(msg, file=sys.stderr)
         return 1
 
+    from gi.repository import Gdk
+    css = {"provider": None}
+
+    def window_scale():
+        return max(50.0, min(400.0, cfg_float(load_config(), "display", "window_text_scale", 100)))
+
+    def apply_text_scale():
+        """Make all text in our windows bigger or smaller."""
+        screen = Gdk.Screen.get_default()
+        if css["provider"] is not None:
+            Gtk.StyleContext.remove_provider_for_screen(screen, css["provider"])
+            css["provider"] = None
+        scale = window_scale()
+        if abs(scale - 100) < 1:
+            return
+        font = Gtk.Settings.get_default().props.gtk_font_name or "Sans 10"
+        m = re.search(r"(\d+(?:\.\d+)?)\s*$", font)
+        base = float(m.group(1)) if m else 10.0
+        provider = Gtk.CssProvider()
+        provider.load_from_data(f"* {{ font-size: {base * scale / 100:.1f}pt; }}".encode())
+        Gtk.StyleContext.add_provider_for_screen(screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        css["provider"] = provider
+
+    apply_text_scale()
+
     class SettingsDialog(Gtk.Dialog):
         def __init__(self, parent):
             super().__init__(title=f"{APP_NAME} settings", transient_for=parent, modal=True)
@@ -955,7 +987,17 @@ def run_gtk(mode):
             self.set_default_response(Gtk.ResponseType.OK)
             cfg = load_config()
             grid = Gtk.Grid(column_spacing=12, row_spacing=8, margin=14)
-            self.get_content_area().add(grid)
+            # Scroll if large text makes the settings taller than the screen.
+            scroller = Gtk.ScrolledWindow()
+            scroller.set_propagate_natural_height(True)
+            scroller.set_propagate_natural_width(True)
+            display = Gdk.Display.get_default()
+            monitor = display.get_primary_monitor() or display.get_monitor(0)
+            area = monitor.get_workarea()
+            scroller.set_max_content_height(int(area.height * 0.75))
+            scroller.set_max_content_width(int(area.width * 0.85))
+            scroller.add(grid)
+            self.get_content_area().pack_start(scroller, True, True, 0)
             self.fields = {}
             row = [0]
 
@@ -997,6 +1039,31 @@ def run_gtk(mode):
             entry("display", "high_threshold", "Hot above", 6)
             self.orig_thresholds = {k: cfg.get("display", k, fallback="") for k in ("low_threshold", "high_threshold")}
             check("display", "use_feels_like", "Use the \"feels like\" temperature for cold and hot")
+
+            def size_combo(key, label, choices, current):
+                grid.attach(Gtk.Label(label=label, xalign=0), 0, row[0], 1, 1)
+                combo = Gtk.ComboBoxText()
+                for value, text in choices:
+                    combo.append(value, text)
+                if current not in [v for v, _ in choices]:
+                    combo.append(current, current)
+                combo.set_active_id(current)
+                grid.attach(combo, 1, row[0], 1, 1)
+                self.size_fields[key] = combo
+                row[0] += 1
+
+            self.size_fields = {}
+            heading("Text size")
+            pt = cfg_float(cfg, "display", "panel_font_size", 0)
+            size_combo("panel_font_size", "Panel text",
+                       [("0", "Theme default")] + [(str(n), f"{n} pt") for n in
+                                                   (6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48)],
+                       f"{pt:g}")
+            sc = cfg_float(cfg, "display", "window_text_scale", 100)
+            size_combo("window_text_scale", "Window text",
+                       [(str(n), f"{n}%" + (" (normal)" if n == 100 else "")) for n in
+                        (75, 90, 100, 110, 125, 150, 175, 200, 250, 300)],
+                       f"{sc:g}")
             heading("Current temperature")
             grid.attach(Gtk.Label(label="Comes from", xalign=0), 0, row[0], 1, 1)
             self.source = Gtk.ComboBoxText()
@@ -1039,7 +1106,23 @@ def run_gtk(mode):
             note.set_markup(f"<small>More options: {html.escape(CONFIG_FILE)}</small>")
             grid.attach(note, 0, row[0], 2, 1)
             self.updated = False
+            # Start at the top left, not scrolled to the first text box.
+            # Long names in drop-down lists are shortened with "…".
+            for w in grid.get_children():
+                if isinstance(w, Gtk.ComboBoxText):
+                    for cell in w.get_cells():
+                        cell.set_property("ellipsize", Pango.EllipsizeMode.END)
+                        cell.set_property("width-chars", 30)
+            note.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            note.set_max_width_chars(50)
             self.show_all()
+            self.get_widget_for_response(Gtk.ResponseType.OK).grab_focus()
+
+            def to_top_left():
+                scroller.get_hadjustment().set_value(0)
+                scroller.get_vadjustment().set_value(0)
+                return False
+            GLib.idle_add(to_top_left)
 
         def on_update(self, *_):
             self.update_msg.set_text("Checking for a new version…")
@@ -1074,6 +1157,8 @@ def run_gtk(mode):
             new_units = self.units.get_active_id() or "F"
             values["display"]["units"] = new_units
             values["source"]["current_source"] = self.source.get_active_id() or "auto"
+            for key, combo in self.size_fields.items():
+                values["display"][key] = combo.get_active_id() or ("0" if key == "panel_font_size" else "100")
             if new_units != self.orig_units:
                 # Convert thresholds the user didn't change, so 40°F becomes 4°C.
                 for k, orig in self.orig_thresholds.items():
@@ -1090,7 +1175,8 @@ def run_gtk(mode):
     class ForecastWindow(Gtk.ApplicationWindow):
         def __init__(self, app):
             super().__init__(application=app, title=APP_NAME)
-            self.set_default_size(720, 560)
+            k = window_scale() / 100
+            self.set_default_size(int(720 * k), int(560 * k))
             self.set_position(Gtk.WindowPosition.MOUSE)
             self.connect("key-press-event", self.on_key)
             outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
@@ -1349,6 +1435,7 @@ def run_gtk(mode):
             m.destroy()
         updated = dlg.updated
         dlg.destroy()
+        apply_text_scale()
         if updated:
             # Start the new version of the window in place of this one.
             os.execv(sys.executable, [sys.executable, SCRIPT_PATH, "popup"])
