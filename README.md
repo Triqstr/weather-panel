@@ -51,6 +51,10 @@ Goals before calling it stable:
 
 **Report bugs:** open an issue at https://github.com/Triqstr/weather-panel/issues. Give the version (shown in Settings), what you expected and what you saw. Issues are public, so leave out your ZIP code if you'd rather not share it.
 
+## Support Weather Panel
+
+Weather Panel is free. If it is useful to you, you can support it on [Ko-fi](https://ko-fi.com/futureflow). There is also a **♥ Donate** button at the bottom of the forecast window.
+
 ## How this was made
 
 I am not a programmer by background. The code was written with the help of an AI assistant (Claude, by Anthropic). I direct the design and test the app. Bug reports and code reviews are welcome.

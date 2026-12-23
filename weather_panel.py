@@ -32,7 +32,8 @@ import urllib.parse
 import urllib.request
 
 APP_NAME = "Weather Panel"
-VERSION = "1.2"
+VERSION = "1.3"
+DONATE_URL = "https://ko-fi.com/futureflow"
 UPDATE_URL = "https://raw.githubusercontent.com/Triqstr/weather-panel/main/weather_panel.py"
 SCRIPT_PATH = os.path.abspath(__file__)
 
@@ -1252,7 +1253,7 @@ def run_gtk(mode):
             buttons = Gtk.Box(spacing=6)
             self.status = Gtk.Label(xalign=0)
             buttons.pack_start(self.status, True, True, 0)
-            for label, cb in (("Refresh", self.on_refresh), ("Settings", self.on_settings), ("Close", lambda *_: self.close())):
+            for label, cb in (("♥ Donate", self.on_donate), ("Refresh", self.on_refresh), ("Settings", self.on_settings), ("Close", lambda *_: self.close())):
                 b = Gtk.Button(label=label)
                 b.connect("clicked", cb)
                 buttons.pack_start(b, False, False, 0)
@@ -1263,6 +1264,12 @@ def run_gtk(mode):
             from gi.repository import Gdk
             if event.keyval == Gdk.KEY_Escape:
                 self.close()
+
+        def on_donate(self, *_):
+            try:
+                Gtk.show_uri_on_window(self, DONATE_URL, Gdk.CURRENT_TIME)
+            except GLib.Error:
+                self.status.set_text(f"Could not open a web browser. The donate page is {DONATE_URL}")
 
         def on_refresh(self, *_):
             self.load(force=True)
