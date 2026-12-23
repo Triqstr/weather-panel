@@ -35,3 +35,22 @@ Remove the Generic Monitor from the panel, then:
 ```
 rm -r ~/.local/share/weather-panel ~/.config/weather-panel ~/.cache/weather-panel
 ```
+
+## Project status
+
+Weather Panel is in **alpha**. I use it every day, but nobody else has tried it yet. The version number is already above 1.0, but that does not mean the app is stable.
+
+**Don't rely on it alone for severe weather.** It checks every 10 minutes at most, and only while your computer is on and online. Keep another way to get warnings, such as your phone's emergency alerts or a weather radio.
+
+Goals before calling it stable:
+
+- Other people have used it in different parts of the US without serious problems.
+- Automated tests check the forecast and warnings before each release.
+
+**Back up your settings:** copy `~/.config/weather-panel/config.ini`.
+
+**Report bugs:** open an issue at https://github.com/Triqstr/weather-panel/issues. Give the version (shown in Settings), what you expected and what you saw. Issues are public, so leave out your ZIP code if you'd rather not share it.
+
+## How this was made
+
+I am not a programmer by background. The code was written with the help of an AI assistant (Claude, by Anthropic). I direct the design and test the app. Bug reports and code reviews are welcome.
