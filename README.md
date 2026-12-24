@@ -75,3 +75,10 @@ Weather Panel is free. If it is useful to you, you can support it on [Ko-fi](htt
 ## How this was made
 
 I am not a programmer by background. The code was written with the help of an AI assistant (Claude, by Anthropic). I direct the design and test the app. Bug reports and code reviews are welcome.
+
+## License
+
+Weather Panel is licensed under either of these, at your choice:
+
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
