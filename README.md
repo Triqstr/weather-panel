@@ -1,9 +1,10 @@
 # Weather Panel
 
-A US weather app for the XFCE panel, using free National Weather Service data.
+A US weather app for the XFCE panel, or the system tray on other Linux desktops, using free National Weather Service data.
 
 ## What it does
 - **Panel:** always shows the current temperature. Below 40°F it turns blue with ❄, above 85°F red with ☀ (uses the "feels like" temperature by default). ☂ or ❆ means rain or snow within 2 hours, ⚠ means an active weather warning. Hover for details.
+- **Tray icon:** on desktops other than XFCE, a system tray icon shows the temperature. See [Tray icon](#tray-icon).
 - **Popup:** click the temperature for current conditions, today's high and low, warnings, an hourly forecast (temperature, chance, and rain / sleet / freezing rain / snow) and a 7-day forecast.
 - **Notifications:** rain, sleet, freezing rain, snow or thunderstorms expected within 2 hours, and NWS watches, warnings and advisories. Each is shown once.
 - **Choose your source:** the forecast comes from the National Weather Service. The "now" temperature can come from a nearby NWS weather station, an Open-Meteo estimate for your exact spot, or the NWS forecast for your exact spot. The **Sources** tab in the forecast window compares them side by side, marks the best fit for your location with ★, and lets you pick one. Only stations within 15 miles are listed (you can change that).
@@ -16,10 +17,24 @@ If a station within 5 miles has reported in the last 75 minutes, its real measur
 ## Install
 1. Download `weather_panel.py` and `install.sh` into the same folder (or `git clone https://github.com/Triqstr/weather-panel`).
 2. Open a terminal in that folder and run: `bash install.sh`
-3. Follow the last step it prints to add a Generic Monitor to your panel.
+3. On XFCE, follow the last step it prints to add a Generic Monitor to your panel. On other desktops, the tray icon starts by itself.
+
+The installer needs a Debian-based system (Debian, Sparky, Ubuntu, Mint). It chooses the panel item or the tray icon from your desktop. To choose yourself, run `bash install.sh panel` or `bash install.sh tray`.
+
+## Tray icon
+- The badge is blue below your cold threshold, red above your hot one and dark gray in between. The degree sign is left out when there are three characters, such as 102 or -12.
+- A strip along the bottom means something is coming: white for snow, sleet or freezing rain within 2 hours, blue for rain or thunderstorms, yellow for an active weather warning.
+- Click it for a menu with the current details, **Open forecast**, **Refresh**, **Settings**, **Start when I log in** and **Quit**.
+- It sends the same notifications as the panel item, for as long as it is running.
+- Your desktop sets the size of tray icons, so the **Panel text** size does not apply. **Window text** still does.
+- **GNOME** needs an extension to show tray icons: `sudo apt install gnome-shell-extension-appindicator`, log out and in, then turn it on in the Extensions app.
+
+If you got the tray icon through **Update app**, install what it needs with `sudo apt install python3-cairo gir1.2-ayatanaappindicator3-0.1`, then run the `tray` and `autostart on` commands below.
 
 ## Commands
 ```
+python3 ~/.local/share/weather-panel/weather_panel.py tray         # system tray icon
+python3 ~/.local/share/weather-panel/weather_panel.py autostart on # start the tray icon at login (or off)
 python3 ~/.local/share/weather-panel/weather_panel.py popup        # forecast window
 python3 ~/.local/share/weather-panel/weather_panel.py settings     # settings window
 python3 ~/.local/share/weather-panel/weather_panel.py test         # weather in the terminal
@@ -31,8 +46,9 @@ python3 ~/.local/share/weather-panel/weather_panel.py notify-test  # sample noti
 Settings file: `~/.config/weather-panel/config.ini`. Weather is downloaded at most every 10 minutes.
 
 ## Uninstall
-Remove the Generic Monitor from the panel, then:
+Remove the Generic Monitor from the panel, or choose **Quit** in the tray icon's menu, then:
 ```
+rm -f ~/.config/autostart/weather-panel-tray.desktop
 rm -r ~/.local/share/weather-panel ~/.config/weather-panel ~/.cache/weather-panel
 ```
 
