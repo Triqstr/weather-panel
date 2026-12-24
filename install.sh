@@ -59,8 +59,7 @@ echo "Checking the weather..."
 python3 "$DEST/weather_panel.py" test || true
 
 if [ "$MODE" = tray ]; then
-    python3 "$DEST/weather_panel.py" autostart on
-    nohup python3 "$DEST/weather_panel.py" tray >/dev/null 2>&1 &
+    python3 "$DEST/weather_panel.py" use tray
     cat <<EOF
 
 == Done ==
@@ -73,6 +72,7 @@ then log out and in, and turn it on in the Extensions app.
 EOF
     exit 0
 fi
+python3 "$DEST/weather_panel.py" use panel
 
 cat <<EOF
 

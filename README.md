@@ -25,16 +25,17 @@ The installer needs a Debian-based system (Debian, Sparky, Ubuntu, Mint). It cho
 - The badge is blue below your cold threshold, red above your hot one and dark gray in between. The degree sign is left out when there are three characters, such as 102 or -12.
 - A strip along the bottom means something is coming: white for snow, sleet or freezing rain within 2 hours, blue for rain or thunderstorms, yellow for an active weather warning.
 - Click it for a menu with the current details, **Open forecast**, **Refresh**, **Settings**, **Start when I log in** and **Quit**.
+- **Tray or panel item, never both:** choose with **Show temperature in** in Settings. While the tray icon runs, the XFCE panel item stays empty and sends no notifications. It comes back within a minute after you switch back or quit the tray icon.
 - It sends the same notifications as the panel item, for as long as it is running.
 - Your desktop sets the size of tray icons, so the **Panel text** size does not apply. **Window text** still does.
 - **GNOME** needs an extension to show tray icons: `sudo apt install gnome-shell-extension-appindicator`, log out and in, then turn it on in the Extensions app.
 
-If you got the tray icon through **Update app**, install what it needs with `sudo apt install python3-cairo gir1.2-ayatanaappindicator3-0.1`, then run the `tray` and `autostart on` commands below.
+If you got the tray icon through **Update app**, install what it needs with `sudo apt install python3-cairo gir1.2-ayatanaappindicator3-0.1`, then choose **System tray icon** in Settings.
 
 ## Commands
 ```
-python3 ~/.local/share/weather-panel/weather_panel.py tray         # system tray icon
-python3 ~/.local/share/weather-panel/weather_panel.py autostart on # start the tray icon at login (or off)
+python3 ~/.local/share/weather-panel/weather_panel.py use tray     # show the temperature in the system tray
+python3 ~/.local/share/weather-panel/weather_panel.py use panel    # show it in the XFCE panel item instead
 python3 ~/.local/share/weather-panel/weather_panel.py popup        # forecast window
 python3 ~/.local/share/weather-panel/weather_panel.py settings     # settings window
 python3 ~/.local/share/weather-panel/weather_panel.py test         # weather in the terminal

@@ -6,7 +6,7 @@ no account. Run it with one of these commands:
 
     weather_panel.py panel     Output for the xfce4-genmon-plugin (Generic Monitor)
     weather_panel.py tray      System tray icon, for desktops other than XFCE
-    weather_panel.py autostart on|off   Start the tray icon when you log in
+    weather_panel.py use tray|panel   Choose the tray icon or the XFCE panel item
     weather_panel.py popup     Open the forecast window
     weather_panel.py settings  Open the settings window
     weather_panel.py setup     Set your location in the terminal
@@ -881,6 +881,10 @@ def is_frozen(kinds):
 
 
 def panel():
+    if tray_pid():
+        # The tray icon shows the temperature and sends the notifications.
+        print(f"<txt></txt><tool>{html.escape(APP_NAME)} is showing in the system tray.</tool>")
+        return
     cfg = load_config()
     click = f"<txtclick>python3 {SCRIPT_PATH} popup</txtclick>"
     try:
@@ -937,6 +941,7 @@ TRAY_HELP_FILE = os.path.join(CACHE_DIR, "tray-help-shown")
 AUTOSTART_FILE = os.path.join(os.path.dirname(CONFIG_DIR), "autostart", "weather-panel-tray.desktop")
 
 TRAY_PACKAGES = "python3-gi python3-cairo gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1"
+TRAY_MISSING = f"The tray icon needs a few more packages.\nRun: sudo apt install {TRAY_PACKAGES}"
 TRAY_NORMAL_COLOR = "#2B3440"
 TRAY_RAIN_COLOR = "#2E8BFF"
 TRAY_SNOW_COLOR = "#FFFFFF"
@@ -962,6 +967,54 @@ def set_autostart(on):
                 f'Exec=python3 "{path}" tray\n'
                 "Icon=weather-few-clouds\n"
                 "Terminal=false\n")
+
+
+def tray_pid():
+    """Process id of the running tray icon, or None."""
+    try:
+        with open(TRAY_LOCK_FILE) as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError:
+                return int(f.read())
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def load_tray_libraries():
+    """Return (Gtk, GLib, AppIndicator). Raises ImportError or ValueError if one is missing."""
+    import cairo  # noqa: F401  (used by draw_tray_icon)
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+    try:
+        gi.require_version("AyatanaAppIndicator3", "0.1")
+        from gi.repository import AyatanaAppIndicator3 as AppIndicator
+    except (ImportError, ValueError):
+        gi.require_version("AppIndicator3", "0.1")
+        from gi.repository import AppIndicator3 as AppIndicator
+    return Gtk, GLib, AppIndicator
+
+
+def use_display(where):
+    """Show the temperature in the "tray" or on the "panel", not both.
+    Returns a message if that isn't possible."""
+    if where == "panel":
+        set_autostart(False)
+        pid = tray_pid()
+        if pid:
+            os.kill(pid, signal.SIGTERM)
+        return None
+    try:
+        load_tray_libraries()
+    except (ImportError, ValueError):
+        return TRAY_MISSING
+    set_autostart(True)
+    if not tray_pid():
+        subprocess.Popen([sys.executable, SCRIPT_PATH, "tray"], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return None
 
 
 def tray_view(cfg, data, err):
@@ -1064,20 +1117,10 @@ def mtime(path):
 
 def run_tray():
     try:
-        import cairo  # noqa: F401  (used by draw_tray_icon)
-        import gi
-        gi.require_version("Gtk", "3.0")
-        from gi.repository import GLib, Gtk
-        try:
-            gi.require_version("AyatanaAppIndicator3", "0.1")
-            from gi.repository import AyatanaAppIndicator3 as AppIndicator
-        except (ImportError, ValueError):
-            gi.require_version("AppIndicator3", "0.1")
-            from gi.repository import AppIndicator3 as AppIndicator
+        Gtk, GLib, AppIndicator = load_tray_libraries()
     except (ImportError, ValueError):
-        msg = f"The tray icon needs a few more packages.\nRun: sudo apt install {TRAY_PACKAGES}"
-        notify(APP_NAME, msg, "normal", "dialog-error")
-        print(msg, file=sys.stderr)
+        notify(APP_NAME, TRAY_MISSING, "normal", "dialog-error")
+        print(TRAY_MISSING, file=sys.stderr)
         return 1
     if not Gtk.init_check([])[0]:
         print("The tray icon needs a graphical desktop.", file=sys.stderr)
@@ -1085,12 +1128,19 @@ def run_tray():
 
     # Only one tray icon at a time. The lock ends when this program ends.
     os.makedirs(CACHE_DIR, exist_ok=True)
-    lock = open(TRAY_LOCK_FILE, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    lock = open(TRAY_LOCK_FILE, "a")
+    for _ in range(5):  # tray_pid() may hold the lock for a moment
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            time.sleep(0.2)
+    else:
         print("The tray icon is already running.")
         return 0
+    lock.truncate(0)
+    lock.write(str(os.getpid()))
+    lock.flush()
 
     class Tray:
         CHECK_SECONDS = 3
@@ -1340,6 +1390,14 @@ def run_gtk(mode):
             entry("location", "city", "City", 20, "e.g. Cleveland")
             entry("location", "state", "State", 4, "e.g. OH")
             heading("Panel")
+            grid.attach(Gtk.Label(label="Show temperature in", xalign=0), 0, row[0], 1, 1)
+            self.show_in = Gtk.ComboBoxText()
+            self.show_in.append("panel", "XFCE panel item (genmon)")
+            self.show_in.append("tray", "System tray icon")
+            self.orig_show_in = "tray" if tray_pid() or os.path.exists(AUTOSTART_FILE) else "panel"
+            self.show_in.set_active_id(self.orig_show_in)
+            grid.attach(self.show_in, 1, row[0], 1, 1)
+            row[0] += 1
             grid.attach(Gtk.Label(label="Units", xalign=0), 0, row[0], 1, 1)
             self.units = Gtk.ComboBoxText()
             self.units.append("F", "°F (Fahrenheit)")
@@ -1482,6 +1540,11 @@ def run_gtk(mode):
             loc = values["location"]
             if not loc["zip"] and not loc["city"]:
                 return "Enter a ZIP code or a city."
+            show_in = self.show_in.get_active_id()
+            if show_in != self.orig_show_in:
+                problem = use_display(show_in)
+                if problem:
+                    return problem
             save_config(values)
             return None
 
@@ -1862,11 +1925,11 @@ def main(argv):
         return run_gtk(cmd)
     if cmd == "tray":
         return run_tray()
-    if cmd == "autostart" and argv[2:] in (["on"], ["off"]):
-        set_autostart(argv[2] == "on")
-        print("The tray icon will start when you log in." if argv[2] == "on"
-              else "The tray icon will no longer start when you log in.")
-        return 0
+    if cmd == "use" and argv[2:] in (["tray"], ["panel"]):
+        problem = use_display(argv[2])
+        print(problem or ("Using the system tray icon. It also starts when you log in." if argv[2] == "tray"
+                          else "Using the XFCE panel item (Generic Monitor). The tray icon is off."))
+        return 1 if problem else 0
     if cmd == "update":
         updated, msg = update_app(load_config())
         print(msg)
