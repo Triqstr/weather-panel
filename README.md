@@ -4,6 +4,7 @@ A US weather app for the XFCE panel, or the system tray on other Linux desktops,
 
 ## What it does
 - **Panel:** always shows the current temperature. Below 40°F it turns blue with ❄, above 85°F red with ☀ (uses the "feels like" temperature by default). ☂ or ❆ means rain or snow within 2 hours, ⚠ means an active weather warning. Hover for details.
+- **Warmer or colder:** the details you see when you hover (or click the tray icon) say whether the next 3 days are getting warmer, getting colder or staying about the same, based on each day's high. Changes under 5°F count as about the same.
 - **Tray icon:** on desktops other than XFCE, a system tray icon shows the temperature. See [Tray icon](#tray-icon).
 - **Popup:** click the temperature for current conditions, today's high and low, warnings, an hourly forecast (temperature, chance, and rain / sleet / freezing rain / snow) and a 7-day forecast.
 - **Notifications:** rain, sleet, freezing rain, snow or thunderstorms expected within 2 hours, and NWS watches, warnings and advisories. Each is shown once.

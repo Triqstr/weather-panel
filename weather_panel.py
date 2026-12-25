@@ -37,7 +37,7 @@ import urllib.parse
 import urllib.request
 
 APP_NAME = "Weather Panel"
-VERSION = "1.4"
+VERSION = "1.5"
 DONATE_URL = "https://ko-fi.com/futureflow"
 UPDATE_URL = "https://raw.githubusercontent.com/Triqstr/weather-panel/main/weather_panel.py"
 SCRIPT_PATH = os.path.abspath(__file__)
@@ -50,6 +50,11 @@ LOCATION_FILE = os.path.join(CACHE_DIR, "location.json")
 NOTIFIED_FILE = os.path.join(CACHE_DIR, "notified.json")
 
 NWS = "https://api.weather.gov"
+
+# The warmer/colder trend looks this many days past today, and ignores
+# changes in the daily high smaller than this many °F.
+TREND_DAYS = 3
+TREND_MIN_CHANGE_F = 5
 
 DEFAULT_CONFIG = """\
 # Weather Panel settings. You can also change these from the forecast
@@ -712,15 +717,42 @@ def fetch_weather(cfg):
     except (RuntimeError, KeyError) as e:
         errors.append(str(e))
 
+    location = loc.get("name") or f"{lat}, {lon}"
     return {
         "fetched": time.time(),
-        "location": loc.get("name") or f"{lat}, {lon}",
+        "location": location,
         "current": current,
+        "today_high": remember_today_high(location, daily),
         "hourly": hourly,
         "daily": daily,
         "alerts": alerts,
         "errors": errors,
     }
+
+
+def local_today(daily):
+    """Today's date at the forecast location, which may be in another time zone."""
+    return dt.datetime.now(parse_time(daily[0]["start"]).tzinfo).date()
+
+
+def daily_highs(daily):
+    """{date: high} for each daytime period in the NWS daily forecast."""
+    return {parse_time(p["start"]).date(): p["temp_f"] for p in daily if p["is_day"]}
+
+
+def remember_today_high(location, daily):
+    """Today's forecast high. NWS drops it in the evening, so keep the last one seen."""
+    if not daily:
+        return None
+    today = local_today(daily)
+    high = daily_highs(daily).get(today)
+    if high is not None:
+        return {"date": today.isoformat(), "temp_f": high}
+    old = read_json(CACHE_FILE) or {}
+    kept = old.get("today_high")
+    if kept and kept["date"] == today.isoformat() and old.get("location") == location:
+        return kept
+    return None
 
 
 def get_weather(cfg, force=False):
@@ -740,7 +772,11 @@ def get_weather(cfg, force=False):
 def today_low_high(data):
     """High for today and low for tonight, from the NWS daily forecast."""
     high = low = None
-    for p in data.get("daily", [])[:3]:
+    daily = data.get("daily", [])
+    kept = data.get("today_high")
+    if daily and kept and kept["date"] == local_today(daily).isoformat():
+        high = kept["temp_f"]
+    for p in daily[:3]:
         if p["is_day"] and high is None:
             high = p["temp_f"]
         if not p["is_day"] and low is None:
@@ -751,6 +787,50 @@ def today_low_high(data):
     if low is not None and t < low:
         low = t
     return low, high
+
+
+def temp_trend(cfg, data):
+    """One line on whether the daily highs are getting warmer or colder, or None."""
+    daily = data.get("daily", [])
+    if not daily:
+        return None
+    today = local_today(daily)
+    highs = {day: f for day, f in daily_highs(daily).items()
+             if today <= day <= today + dt.timedelta(days=TREND_DAYS)}
+    kept = data.get("today_high")
+    if today in highs or (kept and kept["date"] == today.isoformat()):
+        highs[today] = today_low_high(data)[1]  # the same high the tooltip shows
+    elif highs and data["current"]["temp_f"] - highs[min(highs)] >= TREND_MIN_CHANGE_F:
+        # Evening, and today's high was never seen, but it's already warmer now
+        # than the next day will get, so today's high was at least this.
+        highs[today] = data["current"]["temp_f"]
+    days = sorted(highs.items())
+    if len(days) < 2:
+        return None
+
+    # Follow the highs from the first day, starting a new step each time they
+    # turn around by at least the minimum change.
+    points = [days[0]]
+    steps = []
+    for day, f in days[1:]:
+        change = f - points[-1][1]
+        word = "warmer" if change > 0 else "colder"
+        if steps and word == steps[-1] and change:
+            points[-1] = (day, f)
+        elif abs(change) >= TREND_MIN_CHANGE_F:
+            steps.append(word)
+            points.append((day, f))
+
+    u = units(cfg)
+    if not steps:
+        low, high = min(highs.values()), max(highs.values())
+        span = fmt_temp(low, u)
+        if fmt_temp(high, u) != span:
+            span = f"{fmt_temp(low, u, with_unit=False)} to {fmt_temp(high, u)}"
+        return f"Staying about the same: highs {span} through {days[-1][0]:%A}"
+    temps = ", ".join(f"{fmt_temp(f, u)} {'today' if day == today else format(day, '%A')}"
+                      for day, f in points)
+    return f"Getting {', then '.join(steps)}: high {temps}"
 
 
 def temp_state(cfg, data):
@@ -862,6 +942,9 @@ def weather_summary(cfg, data, precip):
              f"Feels like {fmt_temp(cur['feels_f'], u)}"]
     if low is not None or high is not None:
         lines.append(f"High {fmt_temp(high, u)}  Low {fmt_temp(low, u)}")
+    trend = temp_trend(cfg, data)
+    if trend:
+        lines.append(trend)
     for h, kinds in precip[:1]:
         t = parse_time(h["start"]).astimezone().strftime("%-I %p")
         lines.append(f"{' / '.join(kinds)} expected around {t} ({round(h['pop'])}%)")
